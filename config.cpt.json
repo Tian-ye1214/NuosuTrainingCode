@@ -1,0 +1,61 @@
+{
+  "stage": "pt",
+  "finetuning_type": "lora",
+  "model": {
+    "path": "./model/Qwen3.8-27B"
+  },
+  "data": {
+    "train_file": "./data/cpt.jsonl",
+    "cache_dir": "./.cache/tokenized",
+    "seed": 42,
+    "window_order": "rank_strided"
+  },
+  "lora": {
+    "r": 256,
+    "alpha": 512,
+    "dropout": 0.0,
+    "pissa_init": true
+  },
+  "optimizer": {
+    "lr": 8e-05,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.1,
+    "amsgrad": false
+  },
+  "training": {
+    "output_dir": "./outputs/cpt",
+    "num_train_epochs": 3,
+    "max_tokens_per_batch": 8192,
+    "gradient_accumulation_steps": 8,
+    "dataloader_num_workers": 4,
+    "dataloader_prefetch_factor": 4,
+    "allocator_max_split_size_mb": 1024,
+    "lr_scheduler_type": "cosine",
+    "warmup_ratio": 0.1,
+    "max_grad_norm": 1.0
+  },
+  "distributed": {
+    "backend": "zero3",
+    "zero3_tuned": true
+  },
+  "checkpointing": {
+    "enabled": true,
+    "layer_interval": 1,
+    "save_steps": 100,
+    "save_total_limit": 2
+  },
+  "optimization": {
+    "compile_scope": "mlp_down",
+    "gemm_backends": "ATEN,TRITON",
+    "loss_chunk_mem_const": 4
+  },
+  "monitoring": {
+    "mode": "disabled",
+    "project": "Nuosu",
+    "experiment_name": "cpt"
+  }
+}

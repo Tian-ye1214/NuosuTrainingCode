@@ -1,0 +1,17 @@
+# Install in a DTK environment with matching PyTorch, Triton, FlashAttention and vLLM-HCU.
+trl==1.16.0; python_version >= "3.11"
+transformers==5.20.2
+peft==0.20.0
+accelerate==1.14.0
+datasets==5.0.1
+safetensors==0.8.0
+deepspeed==0.19.8
+flash-linear-attention==0.5.2
+liger-kernel==0.8.5
+swanlab==0.10.2
+sacrebleu==2.5.1
+pyecharts==2.1.0
+numpy
+pillow
+psutil
+tqdm
