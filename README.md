@@ -17,7 +17,7 @@
   <a href="#optimization">算子与训推优化</a>　·　
   <a href="#throughput">实测吞吐</a>　·　
   <a href="#start">启动训练</a>　·　
-  <a href="#inference">独立推理</a>
+  <a href="#inference">翻译与转写</a>
 </p>
 
 <a name="framework"></a>
@@ -223,73 +223,40 @@ python -m rl.train --config config.dapo.json --resume
 
 <a name="inference"></a>
 
-### 4 · 独立推理
+### 4 · 用训练好的模型翻译和转写
 
-推理时加载底座和导出的标准 LoRA。适配器目录需要包含 `adapter_config.json` 与 `adapter_model.safetensors`。下面默认使用 SFT 权重，使用 DAPO 权重时把 `ADAPTER` 改为 `outputs/dapo/adapter`。
-
-```bash
-export ADAPTER=outputs/sft/latest-checkpoint
-```
-
-先从下面两种输入中选一种，再运行共用的推理代码。
-
-**汉彝翻译**
+SFT 保存第一个检查点后，就可以用 [inference.py](inference.py) 试译。脚本默认加载 `model/Qwen3.8-27B/` 和 `outputs/sft/latest-checkpoint/`，沿用训练时的对话模板。如果有 `data/system_prompt.txt`，脚本会自动读入。
 
 ```bash
-unset IMAGE
-export PROMPT='请将以下汉语翻译成彝文，只输出译文。'
-export TEXT='今天的天气怎么样？'
+# 汉译彝。一次传入多句话，只加载一次模型，按输入顺序逐条输出
+python inference.py --zh-to-yi "今天的天气怎么样？" "明天见。"
+
+# 彝译汉
+python inference.py --yi-to-zh "ꆈꌠ"
+
+# 转写图片。长页面可以调高生成上限
+python inference.py --image page.png --max-new-tokens 2048
 ```
 
-**图片转写**
+完成 DAPO 后，用 `--adapter` 指向导出的适配器即可切换权重。
 
 ```bash
-unset TEXT
-export PROMPT='请按阅读顺序逐行转写图片中的彝文，保留标点和换行。'
-export IMAGE="$PWD/page.png"
+python inference.py --adapter outputs/dapo/adapter --zh-to-yi "明天见。"
 ```
 
-**加载模型并生成**  
-在同一个终端执行以下命令。长页面可以调高 `max_new_tokens`。
+<details>
+<summary>自定义底座、适配器和提示词</summary>
+
+| 参数 | 用途 |
+| --- | --- |
+| `--base-model` | 指定本地底座目录，包含分词器和图像处理器 |
+| `--adapter` | 指定包含 `adapter_config.json` 和 `adapter_model.safetensors` 的目录 |
+| `--system-prompt-file` | 指定 UTF-8 系统提示词文件 |
+| `--prompt` | 替换当前任务的指令，例如只转写图片正文 |
+| `--max-new-tokens` | 每条输入最多生成的 token 数，默认 512 |
 
 ```bash
-python - <<'PY'
-import os
-from pathlib import Path
-
-import torch
-from peft import PeftModel
-from transformers import AutoModelForImageTextToText, AutoProcessor
-
-base = "model/Qwen3.8-27B"
-processor = AutoProcessor.from_pretrained(base, local_files_only=True)
-model = AutoModelForImageTextToText.from_pretrained(
-    base, dtype=torch.bfloat16, device_map="auto", local_files_only=True
-)
-model = PeftModel.from_pretrained(model, os.environ["ADAPTER"]).eval()
-
-messages = []
-path = Path("data/system_prompt.txt")
-if path.exists() and (system := path.read_text(encoding="utf-8-sig").strip()):
-    messages.append({"role": "system", "content": system})
-
-text = os.environ["PROMPT"]
-if os.getenv("TEXT"):
-    text += "\n\n" + os.environ["TEXT"]
-content = [{"type": "text", "text": text}]
-if os.getenv("IMAGE"):
-    content.append({"type": "image", "image": os.environ["IMAGE"]})
-messages.append({"role": "user", "content": content})
-
-inputs = processor.apply_chat_template(
-    messages, tokenize=True, add_generation_prompt=True,
-    enable_thinking=False, return_dict=True, return_tensors="pt"
-).to(model.device)
-
-with torch.inference_mode():
-    output = model.generate(**inputs, max_new_tokens=512, do_sample=False)
-
-answer = output[0, inputs.input_ids.shape[1]:]
-print(processor.tokenizer.decode(answer, skip_special_tokens=True))
-PY
+python inference.py --image page.png --prompt "只转写正文，保留原有换行。"
 ```
+
+</details>
